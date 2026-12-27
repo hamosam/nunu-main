@@ -34,6 +34,7 @@ var _is_multiplayer: bool = false
 var _is_mp_host: bool = false
 var _mp_unlocked: bool = false
 
+const GAME_VERSION: String = "v1.1"
 const MP_PASSWORD_SHA256: String = "806397523dcc6c0d891a57fa90329e3250e3af4d9c373ee6afe0a86cb9c56f0a"
 
 # Multiplayer Lobby UI
@@ -224,9 +225,9 @@ func _build_title_ui() -> void:
 	var info_vbox := VBoxContainer.new()
 	info_vbox.add_theme_constant_override("separation", 5)
 	info_card.add_child(info_vbox)
-	info_vbox.add_child(_make_label("• 이동: WASD / 마우스 / 태블릿 조이스틱", 15, Color(0.88, 0.95, 1.0)))
-	info_vbox.add_child(_make_label("• 눈덩이 굴리기: Space / 좌클릭 / 우측 버튼 홀드", 15, Color(0.88, 0.95, 1.0)))
-	info_vbox.add_child(_make_label("• 15초마다 외곽 빙판이 붕괴합니다!", 15, Color(1.0, 0.85, 0.55)))
+	info_vbox.add_child(_make_label("- 이동: WASD / 마우스 / 태블릿 조이스틱", 15, Color(0.88, 0.95, 1.0)))
+	info_vbox.add_child(_make_label("- 눈덩이 굴리기: Space / 좌클릭 / 우측 버튼 홀드", 15, Color(0.88, 0.95, 1.0)))
+	info_vbox.add_child(_make_label("- 15초마다 외곽 빙판이 붕괴합니다!", 15, Color(1.0, 0.85, 0.55)))
 	vbox.add_child(info_card)
 
 	var btn_col := VBoxContainer.new()
@@ -235,7 +236,7 @@ func _build_title_ui() -> void:
 	vbox.add_child(btn_col)
 
 	var start_btn := _make_styled_button(
-		"▶  싱글플레이 (봇 대전)",
+		"싱글플레이 (봇 대전)",
 		Color(0.14, 0.62, 0.96, 0.96),
 		Color(0.24, 0.72, 1.0, 1.0),
 		Color(0.08, 0.48, 0.82, 1.0),
@@ -247,7 +248,7 @@ func _build_title_ui() -> void:
 	btn_col.add_child(start_btn)
 
 	var mp_btn := _make_styled_button(
-		"▶  멀티플레이 (최대 30인)",
+		"멀티플레이 (최대 30인)",
 		Color(0.10, 0.66, 0.52, 0.96),
 		Color(0.16, 0.76, 0.60, 1.0),
 		Color(0.07, 0.52, 0.40, 1.0),
@@ -257,6 +258,19 @@ func _build_title_ui() -> void:
 	)
 	mp_btn.pressed.connect(func(): multiplayer_requested.emit())
 	btn_col.add_child(mp_btn)
+
+	# Bottom-right version badge on title screen
+	var ver_margin := MarginContainer.new()
+	ver_margin.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	ver_margin.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	ver_margin.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	ver_margin.add_theme_constant_override("margin_right", 20)
+	ver_margin.add_theme_constant_override("margin_bottom", 16)
+	title_layer.add_child(ver_margin)
+	var ver_pill := _make_pill(Color(0.05, 0.14, 0.26, 0.75))
+	var ver_lbl := _make_label("버전 " + GAME_VERSION, 15, Color(0.82, 0.94, 1.0))
+	ver_pill.add_child(ver_lbl)
+	ver_margin.add_child(ver_pill)
 
 
 # =============================================================================
@@ -292,7 +306,7 @@ func _build_multiplayer_lobby() -> void:
 	header.add_child(title_lbl)
 
 	var close_btn := _make_styled_button(
-		"✕ 닫기",
+		"X 닫기",
 		Color(0.45, 0.18, 0.22, 0.9),
 		Color(0.60, 0.24, 0.28, 1.0),
 		Color(0.35, 0.12, 0.16, 1.0),
@@ -416,7 +430,7 @@ func _build_multiplayer_lobby() -> void:
 	create_vbox.add_child(srv_row)
 	srv_row.add_child(_make_label("연결 서버:", 16, Color(0.88, 0.95, 1.0)))
 	server_select_opt = OptionButton.new()
-	server_select_opt.add_item("자동 (443 → 백업 우회)", -1)
+	server_select_opt.add_item("자동 (443 / 백업 우회)", -1)
 	server_select_opt.add_item("서버 1 (443 기본)", 0)
 	server_select_opt.add_item("서버 2 (백업 A)", 1)
 	server_select_opt.add_item("서버 3 (백업 B)", 2)
@@ -552,7 +566,7 @@ func _build_multiplayer_lobby() -> void:
 	lobby_room_box.add_child(room_btn_row)
 
 	room_start_btn = _make_styled_button(
-		"▶  게임 시작!",
+		"게임 시작!",
 		Color(0.14, 0.66, 0.42, 0.96),
 		Color(0.20, 0.78, 0.50, 1.0),
 		Color(0.10, 0.52, 0.32, 1.0),
@@ -707,7 +721,7 @@ func _update_waiting_room_ui(lobby: Dictionary) -> void:
 		room_server_label.text = "연결 서버: %s%s" % [NetworkManager.active_server_label, ping_txt]
 	if room_count_label:
 		var bot_txt := "봇 채우기 ON" if fill_bots else "봇 없음"
-		var spec_txt := " · 방장 관전" if spec else ""
+		var spec_txt := " / 방장 관전" if spec else ""
 		room_count_label.text = "참가자: %d / %d명  (%s%s)" % [players.size(), max_p, bot_txt, spec_txt]
 
 	if room_players_grid:

@@ -510,10 +510,10 @@ func _on_net_event_received(payload: Dictionary) -> void:
 				match_over = true
 				hud.show_end_screen(false, rank, total_fighters, my_kills)
 			elif killer_peer == NetworkManager.my_peer_id:
-				hud.show_toast("%s 풍덩! (+1 풍덩 / 크기·충전 버프!)" % victim_name, 2.4)
+				hud.show_toast("%s 풍덩! (+1 풍덩 / 크기, 충전 버프!)" % victim_name, 2.4)
 				shake_trauma = minf(1.0, shake_trauma + 0.5)
 			elif not killer_name.is_empty():
-				hud.show_toast("%s → %s 탈락" % [killer_name, victim_name], 1.5)
+				hud.show_toast("%s > %s 풍덩!" % [killer_name, victim_name], 1.5)
 			else:
 				hud.show_toast("%s 바다로 추락!" % victim_name, 1.4)
 
@@ -543,7 +543,7 @@ func _on_net_peer_left(peer_id: String) -> void:
 			var ai := BotAI.new()
 			ai.name = "BotAI"
 			f.add_child(ai)
-			hud.show_toast("%s 퇴장 → AI가 대신 이어갑니다" % f.fighter_name, 2.0)
+			hud.show_toast("%s 퇴장 - AI가 대신 이어갑니다" % f.fighter_name, 2.0)
 
 
 func _on_net_room_closed(reason: String) -> void:
@@ -631,10 +631,10 @@ func _on_fighter_eliminated(victim: Fighter, killer: Fighter) -> void:
 		match_over = true
 		hud.show_end_screen(false, rank, total_fighters, player_kills)
 	elif killer == player:
-		hud.show_toast("%s 풍덩! (+1 풍덩 / 크기·충전 버프!)" % victim.fighter_name, 2.4)
+		hud.show_toast("%s 풍덩! (+1 풍덩 / 크기, 충전 버프!)" % victim.fighter_name, 2.4)
 		shake_trauma = minf(1.0, shake_trauma + 0.5)
 	elif killer != null:
-		hud.show_toast("%s → %s 탈락" % [killer.fighter_name, victim.fighter_name], 1.5)
+		hud.show_toast("%s > %s 풍덩!" % [killer.fighter_name, victim.fighter_name], 1.5)
 	else:
 		hud.show_toast("%s 바다로 추락!" % victim.fighter_name, 1.4)
 

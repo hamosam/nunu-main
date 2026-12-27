@@ -28,9 +28,9 @@ const HEARTBEAT_INTERVAL_SEC: float = 3.0
 const PEER_STALE_SEC: float = 12.0
 
 const DEFAULT_SERVERS := [
-	{"id": 1, "type": "relay", "label": "서버 1 (Cloudflare · 443 방화벽 안전)", "url": "wss://nunu-relay.kcd6488.workers.dev/ws"},
-	{"id": 2, "type": "mqtt",  "label": "서버 2 (EMQX · 8084 백업)", "url": "wss://broker.emqx.io:8084/mqtt"},
-	{"id": 3, "type": "mqtt",  "label": "서버 3 (HiveMQ · 8884 비상)", "url": "wss://broker.hivemq.com:8884/mqtt"},
+	{"id": 1, "type": "relay", "label": "서버 1 (Cloudflare 443)", "url": "wss://nunu-relay.kcd6488.workers.dev/ws"},
+	{"id": 2, "type": "mqtt",  "label": "서버 2 (EMQX 8084 백업)", "url": "wss://broker.emqx.io:8084/mqtt"},
+	{"id": 3, "type": "mqtt",  "label": "서버 3 (HiveMQ 8884 비상)", "url": "wss://broker.hivemq.com:8884/mqtt"},
 ]
 
 var servers: Array[Dictionary] = []
@@ -350,7 +350,7 @@ func _process_relay(delta: float) -> void:
 			ws.close()
 			ws = null
 			if not _pending_action.is_empty():
-				status_changed.emit("%s 응답 없음 → 다음 백업 서버로 전환..." % active_server_label, false)
+				status_changed.emit("%s 응답 없음 - 다음 백업 서버로 전환..." % active_server_label, false)
 				_try_next_server()
 		return
 
@@ -377,7 +377,7 @@ func _process_relay(delta: float) -> void:
 		ws = null
 		is_connected_to_server = false
 		if had_pending:
-			status_changed.emit("%s 연결 실패 → 다음 서버로 자동 우회..." % active_server_label, false)
+			status_changed.emit("%s 연결 실패 - 다음 서버로 자동 우회..." % active_server_label, false)
 			_try_next_server()
 		elif was_in_room:
 			is_in_room = false
@@ -463,7 +463,7 @@ func _handle_relay_message(raw: String) -> void:
 				return
 			# If joining by 4-digit code and room isn't on this server, auto-check backup servers
 			if _pending_action == "join" and not _failover_queue.is_empty() and err_msg.contains("찾을 수 없습니다"):
-				status_changed.emit("%s에 방 없음 → 백업 서버 검색 중..." % active_server_label, false)
+				status_changed.emit("%s에 방 없음 - 백업 서버 검색 중..." % active_server_label, false)
 				_try_next_server()
 				return
 			_pending_action = ""
@@ -492,7 +492,7 @@ func _process_mqtt(delta: float) -> void:
 		if _connect_timer <= 0.0:
 			mqtt.close()
 			if not _pending_action.is_empty():
-				status_changed.emit("%s 응답 없음 → 다음 서버로 자동 우회..." % active_server_label, false)
+				status_changed.emit("%s 응답 없음 - 다음 서버로 자동 우회..." % active_server_label, false)
 				_try_next_server()
 		return
 
@@ -507,7 +507,7 @@ func _process_mqtt(delta: float) -> void:
 			_publish_to_host({"t": "join", "p": my_peer_id, "name": my_name})
 		if _join_wait_total >= 4.2:
 			if not _failover_queue.is_empty():
-				status_changed.emit("%s에 방 없음 → 다음 백업 서버 검색 중..." % active_server_label, false)
+				status_changed.emit("%s에 방 없음 - 다음 백업 서버 검색 중..." % active_server_label, false)
 				_try_next_server()
 			else:
 				_pending_action = ""
@@ -559,7 +559,7 @@ func _on_mqtt_disconnected() -> void:
 	is_connected_to_server = false
 
 	if still_connecting:
-		status_changed.emit("%s 차단/실패 → 다음 서버로 자동 우회..." % active_server_label, false)
+		status_changed.emit("%s 차단/실패 - 다음 서버로 자동 우회..." % active_server_label, false)
 		_try_next_server()
 	elif was_in_room:
 		is_in_room = false
