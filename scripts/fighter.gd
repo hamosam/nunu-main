@@ -5,7 +5,8 @@ signal eliminated(fighter: Fighter, killer: Fighter)
 signal kill_scored(killer: Fighter, victim: Fighter)
 
 const SplashEffectsScript = preload("res://scripts/water_splash.gd")
-const MERGED_ANIM_LIB_PATH: String = "res://assets/characters/girl_anims.res"
+const IDLE_MODEL_SCENE: PackedScene = preload("res://girl/Standard Idle.fbx")
+const MERGED_ANIM_LIB: AnimationLibrary = preload("res://assets/characters/girl_anims.res")
 
 @export var is_player: bool = false
 @export var fighter_name: String = "Player"
@@ -213,15 +214,10 @@ static func _detect_fbx_paths() -> Dictionary:
 
 
 func _setup_character_fbx() -> void:
-	var paths := _detect_fbx_paths()
-	if not paths.has("idle"):
-		push_error("Fighter: No idle FBX found!")
-		return
-
 	if _cached_idle_scene == null:
-		_cached_idle_scene = load(paths["idle"])
+		_cached_idle_scene = IDLE_MODEL_SCENE
 	if _cached_idle_scene == null:
-		push_error("Fighter: Failed to load " + paths["idle"])
+		push_error("Fighter: Failed to load character model!")
 		return
 
 	model_root = _cached_idle_scene.instantiate()
@@ -235,16 +231,13 @@ func _setup_character_fbx() -> void:
 		anim_player = AnimationPlayer.new()
 		model_root.add_child(anim_player)
 
-	# Prefer pre-extracted lightweight AnimationLibrary (.res) to avoid loading redundant FBX files
 	if _cached_anim_library == null:
-		if ResourceLoader.exists(MERGED_ANIM_LIB_PATH):
-			_cached_anim_library = load(MERGED_ANIM_LIB_PATH) as AnimationLibrary
-		if _cached_anim_library == null:
-			_cached_anim_library = _build_merged_animation_library(paths, anim_player)
+		_cached_anim_library = MERGED_ANIM_LIB
 
 	for lib_name in anim_player.get_animation_library_list():
 		anim_player.remove_animation_library(lib_name)
-	anim_player.add_animation_library("", _cached_anim_library)
+	if _cached_anim_library != null:
+		anim_player.add_animation_library("", _cached_anim_library)
 
 
 func _collect_and_optimize_meshes(node: Node) -> void:
