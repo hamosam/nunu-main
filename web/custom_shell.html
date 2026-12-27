@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+	<title>하모쌤의 눈덩이 대소동!</title>
+	<style>
+		* { box-sizing: border-box; margin: 0; padding: 0; }
+		html, body {
+			width: 100%;
+			height: 100%;
+			overflow: hidden;
+			background: linear-gradient(180deg, #164f94 0%, #3a90d8 48%, #8fd3f7 82%, #d8f2ff 100%);
+			font-family: 'Apple SD Gothic Neo', 'Malgun Gothic', 'Nanum Gothic', sans-serif;
+			touch-action: none;
+			-webkit-user-select: none;
+			user-select: none;
+			-webkit-touch-callout: none;
+		}
+		#canvas {
+			display: block;
+			width: 100%;
+			height: 100%;
+			outline: none;
+		}
+		#loading-screen {
+			position: fixed;
+			inset: 0;
+			z-index: 9999;
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			justify-content: center;
+			background: radial-gradient(circle at 50% 25%, #3d98e2 0%, #174c8c 65%, #0c2b54 100%);
+			color: #ffffff;
+			transition: opacity 0.45s ease, visibility 0.45s ease;
+			overflow: hidden;
+		}
+		#loading-screen.hidden {
+			opacity: 0;
+			visibility: hidden;
+			pointer-events: none;
+		}
+		/* Animated falling snow background */
+		#snow-canvas {
+			position: absolute;
+			inset: 0;
+			width: 100%;
+			height: 100%;
+			pointer-events: none;
+		}
+		.card {
+			position: relative;
+			z-index: 2;
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			gap: 16px;
+			padding: 34px 40px 32px;
+			width: min(90vw, 440px);
+			background: rgba(10, 32, 64, 0.56);
+			border: 2px solid rgba(175, 228, 255, 0.45);
+			border-radius: 28px;
+			box-shadow: 0 22px 50px rgba(4, 18, 42, 0.48), inset 0 1px 0 rgba(255,255,255,0.28);
+			backdrop-filter: blur(10px);
+			-webkit-backdrop-filter: blur(10px);
+			text-align: center;
+		}
+		.badge {
+			display: inline-block;
+			padding: 6px 16px;
+			border-radius: 999px;
+			background: rgba(56, 178, 248, 0.25);
+			border: 1px solid rgba(168, 228, 255, 0.5);
+			color: #d6f4ff;
+			font-size: 13px;
+			font-weight: 700;
+			letter-spacing: 0.4px;
+		}
+		.snowball-stage {
+			position: relative;
+			width: 112px;
+			height: 112px;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			margin: 4px 0;
+		}
+		.snowball-shadow {
+			position: absolute;
+			bottom: 6px;
+			width: 78px;
+			height: 16px;
+			border-radius: 50%;
+			background: rgba(4, 20, 48, 0.45);
+			animation: shadowPulse 1.3s ease-in-out infinite;
+		}
+		.snowball-svg {
+			width: 88px;
+			height: 88px;
+			animation: rollBounce 1.3s ease-in-out infinite;
+			filter: drop-shadow(0 8px 14px rgba(5, 26, 58, 0.35));
+		}
+		@keyframes rollBounce {
+			0%, 100% { transform: translateY(0) rotate(0deg); }
+			50% { transform: translateY(-10px) rotate(180deg); }
+		}
+		@keyframes shadowPulse {
+			0%, 100% { transform: scale(1); opacity: 0.5; }
+			50% { transform: scale(0.76); opacity: 0.28; }
+		}
+		.pre-title {
+			font-size: 20px;
+			font-weight: 800;
+			color: #ffe96b;
+			text-shadow: 0 3px 0 #103b73, 0 5px 12px rgba(0,0,0,0.35);
+			margin-bottom: -8px;
+		}
+		.main-title {
+			font-size: 36px;
+			font-weight: 900;
+			color: #ffffff;
+			text-shadow: 0 4px 0 #144a8e, 0 8px 18px rgba(0,0,0,0.4);
+			letter-spacing: -0.5px;
+		}
+		.status-text {
+			font-size: 15px;
+			color: #cbeeff;
+			min-height: 22px;
+		}
+		.progress-wrap {
+			width: 100%;
+			height: 18px;
+			background: rgba(6, 22, 46, 0.72);
+			border-radius: 999px;
+			border: 2px solid rgba(162, 222, 255, 0.42);
+			overflow: hidden;
+			padding: 2px;
+		}
+		.progress-fill {
+			height: 100%;
+			width: 4%;
+			border-radius: 999px;
+			background: linear-gradient(90deg, #43b5ff 0%, #8ce6ff 55%, #ffffff 100%);
+			box-shadow: 0 0 12px rgba(120, 224, 255, 0.75);
+			transition: width 0.18s ease-out;
+		}
+		.percent-label {
+			font-size: 14px;
+			font-weight: 700;
+			color: #9be0ff;
+			margin-top: -6px;
+		}
+		.error-box {
+			display: none;
+			margin-top: 8px;
+			padding: 12px 14px;
+			border-radius: 12px;
+			background: rgba(180, 36, 48, 0.85);
+			border: 1px solid rgba(255, 180, 180, 0.6);
+			color: #fff;
+			font-size: 13px;
+			line-height: 1.45;
+			word-break: keep-all;
+		}
+		/* Native Tablet Korean / Numeric Input Overlay */
+		#native-input-overlay {
+			display: none;
+			position: fixed;
+			inset: 0;
+			z-index: 10000;
+			background: rgba(4, 16, 36, 0.72);
+			align-items: flex-start;
+			justify-content: center;
+			padding-top: min(16vh, 96px);
+			backdrop-filter: blur(4px);
+			-webkit-backdrop-filter: blur(4px);
+		}
+		#native-input-overlay.open {
+			display: flex;
+		}
+		.ni-card {
+			width: min(92vw, 420px);
+			background: #0d213d;
+			border: 2px solid rgba(150, 215, 255, 0.65);
+			border-radius: 20px;
+			padding: 22px 24px 20px;
+			box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55);
+			color: #fff;
+			display: flex;
+			flex-direction: column;
+			gap: 14px;
+			-webkit-user-select: text;
+			user-select: text;
+			touch-action: auto;
+		}
+		.ni-title {
+			font-size: 20px;
+			font-weight: 800;
+			color: #ffe96b;
+			text-align: center;
+		}
+		#ni-field {
+			width: 100%;
+			height: 52px;
+			padding: 0 16px;
+			font-size: 22px;
+			font-weight: 700;
+			color: #ffffff;
+			background: #071426;
+			border: 2px solid #59b4f5;
+			border-radius: 12px;
+			outline: none;
+			text-align: center;
+			-webkit-user-select: text;
+			user-select: text;
+		}
+		#ni-field:focus {
+			border-color: #9ce6ff;
+			box-shadow: 0 0 0 3px rgba(92, 198, 255, 0.35);
+		}
+		.ni-btns {
+			display: flex;
+			gap: 10px;
+		}
+		.ni-btn {
+			flex: 1;
+			height: 48px;
+			border-radius: 12px;
+			border: none;
+			font-size: 18px;
+			font-weight: 800;
+			color: #fff;
+			cursor: pointer;
+		}
+		.ni-cancel { background: #5a2a34; }
+		.ni-ok { background: #19a884; }
+	</style>
+	$GODOT_HEAD_INCLUDE
+</head>
+<body>
+	<canvas id="canvas">브라우저가 HTML5 캔버스를 지원하지 않습니다.</canvas>
+
+	<div id="loading-screen">
+		<canvas id="snow-canvas"></canvas>
+		<div class="card">
+			<div class="badge">빙판 위 데굴데굴 서바이벌</div>
+			<div class="snowball-stage">
+				<div class="snowball-shadow"></div>
+				<svg class="snowball-svg" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+					<defs>
+						<radialGradient id="sbGrad" cx="35%" cy="30%" r="68%">
+							<stop offset="0%" stop-color="#ffffff"/>
+							<stop offset="65%" stop-color="#dff3ff"/>
+							<stop offset="100%" stop-color="#9ad0f5"/>
+						</radialGradient>
+					</defs>
+					<circle cx="50" cy="50" r="44" fill="url(#sbGrad)" stroke="#ffffff" stroke-width="3"/>
+					<ellipse cx="35" cy="31" rx="12" ry="7" transform="rotate(-25 35 31)" fill="rgba(255,255,255,0.85)"/>
+					<circle cx="67" cy="42" r="5" fill="rgba(130,195,240,0.45)"/>
+					<circle cx="55" cy="68" r="7" fill="rgba(130,195,240,0.4)"/>
+					<circle cx="33" cy="60" r="4" fill="rgba(130,195,240,0.35)"/>
+				</svg>
+			</div>
+			<div class="pre-title">하모쌤의</div>
+			<div class="main-title">눈덩이 대소동!</div>
+			<div id="status-text" class="status-text">빙판을 얼리는 중...</div>
+			<div class="progress-wrap">
+				<div id="progress-fill" class="progress-fill"></div>
+			</div>
+			<div id="percent-label" class="percent-label">0%</div>
+			<div id="error-box" class="error-box"></div>
+		</div>
+	</div>
+
+	<div id="native-input-overlay">
+		<div class="ni-card">
+			<div id="ni-title" class="ni-title">입력</div>
+			<input id="ni-field" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" />
+			<div class="ni-btns">
+				<button id="ni-cancel" class="ni-btn ni-cancel" type="button">취소</button>
+				<button id="ni-ok" class="ni-btn ni-ok" type="button">확인</button>
+			</div>
+		</div>
+	</div>
+
+	<script src="$GODOT_URL"></script>
+	<script>
+		// Native tablet-friendly Korean & numeric input helper for Godot Web
+		(function () {
+			const overlay = document.getElementById('native-input-overlay');
+			const titleEl = document.getElementById('ni-title');
+			const field = document.getElementById('ni-field');
+			const okBtn = document.getElementById('ni-ok');
+			const cancelBtn = document.getElementById('ni-cancel');
+
+			window.__nunuInputResult = null;
+
+			function closeModal(ok) {
+				overlay.classList.remove('open');
+				field.blur();
+				window.__nunuInputResult = JSON.stringify({
+					done: true,
+					ok: ok,
+					value: ok ? field.value : ''
+				});
+			}
+
+			okBtn.addEventListener('click', function () { closeModal(true); });
+			cancelBtn.addEventListener('click', function () { closeModal(false); });
+			overlay.addEventListener('click', function (e) {
+				if (e.target === overlay) closeModal(false);
+			});
+			field.addEventListener('keydown', function (e) {
+				if (e.key === 'Enter' && !e.isComposing) {
+					e.preventDefault();
+					closeModal(true);
+				} else if (e.key === 'Escape') {
+					e.preventDefault();
+					closeModal(false);
+				}
+			});
+
+			window.nunuOpenInput = function (title, currentValue, placeholder, mode, maxLen) {
+				window.__nunuInputResult = null;
+				titleEl.textContent = title || '입력';
+				field.placeholder = placeholder || '';
+				field.maxLength = maxLen > 0 ? maxLen : 32;
+				if (mode === 'password') {
+					field.type = 'password';
+					field.inputMode = 'text';
+				} else if (mode === 'code') {
+					field.type = 'text';
+					field.inputMode = 'numeric';
+				} else {
+					field.type = 'text';
+					field.inputMode = 'text';
+				}
+				field.value = currentValue || '';
+				overlay.classList.add('open');
+				setTimeout(function () {
+					field.focus();
+					if (mode !== 'password') {
+						try { field.select(); } catch (_) {}
+					}
+				}, 30);
+			};
+
+			window.nunuPollInput = function () {
+				const res = window.__nunuInputResult;
+				if (res !== null) {
+					window.__nunuInputResult = null;
+					return res;
+				}
+				return '';
+			};
+		})();
+	</script>
+	<script>
+		// Lightweight falling snow animation on loading screen
+		(function () {
+			const c = document.getElementById('snow-canvas');
+			const ctx = c.getContext('2d');
+			let w = 0, h = 0, flakes = [], running = true;
+			function resize() {
+				w = c.width = window.innerWidth;
+				h = c.height = window.innerHeight;
+			}
+			window.addEventListener('resize', resize);
+			resize();
+			for (let i = 0; i < 65; i++) {
+				flakes.push({
+					x: Math.random() * w,
+					y: Math.random() * h,
+					r: 1.8 + Math.random() * 3.8,
+					vy: 0.7 + Math.random() * 1.6,
+					vx: -0.4 + Math.random() * 0.9,
+					a: 0.45 + Math.random() * 0.5
+				});
+			}
+			function tick() {
+				if (!running) return;
+				ctx.clearRect(0, 0, w, h);
+				for (const f of flakes) {
+					f.y += f.vy;
+					f.x += f.vx;
+					if (f.y > h + 8) { f.y = -8; f.x = Math.random() * w; }
+					if (f.x > w + 8) f.x = -8;
+					if (f.x < -8) f.x = w + 8;
+					ctx.beginPath();
+					ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+					ctx.fillStyle = 'rgba(255,255,255,' + f.a + ')';
+					ctx.fill();
+				}
+				requestAnimationFrame(tick);
+			}
+			tick();
+			window.__stopSnowLoading = function () { running = false; };
+		})();
+
+		const GODOT_CONFIG = $GODOT_CONFIG;
+		const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
+		const engine = new Engine(GODOT_CONFIG);
+
+		const loadingEl = document.getElementById('loading-screen');
+		const fillEl = document.getElementById('progress-fill');
+		const pctEl = document.getElementById('percent-label');
+		const statusEl = document.getElementById('status-text');
+		const errorEl = document.getElementById('error-box');
+
+		function showError(msg) {
+			statusEl.textContent = '게임을 불러오지 못했습니다.';
+			errorEl.style.display = 'block';
+			errorEl.textContent = msg;
+		}
+
+		const missing = Engine.getMissingFeatures({ threads: GODOT_THREADS_ENABLED });
+		if (missing.length !== 0) {
+			showError('이 브라우저에서 실행할 수 없습니다: ' + missing.join(', '));
+		} else {
+			engine.startGame({
+				onProgress: function (current, total) {
+					if (total > 0) {
+						const pct = Math.min(100, Math.round((current / total) * 100));
+						fillEl.style.width = Math.max(4, pct) + '%';
+						pctEl.textContent = pct + '%';
+						if (pct < 35) statusEl.textContent = '빙판을 얼리는 중...';
+						else if (pct < 75) statusEl.textContent = '눈덩이를 데굴데굴 뭉치는 중...';
+						else if (pct < 100) statusEl.textContent = '거의 다 왔어요! 곧 시작합니다!';
+						else statusEl.textContent = '빙판 입장 중...';
+					} else {
+						fillEl.style.width = '88%';
+						statusEl.textContent = '게임 엔진을 준비하는 중...';
+					}
+				}
+			}).then(function () {
+				fillEl.style.width = '100%';
+				pctEl.textContent = '100%';
+				loadingEl.classList.add('hidden');
+				if (window.__stopSnowLoading) window.__stopSnowLoading();
+				setTimeout(function () { loadingEl.remove(); }, 550);
+			}, function (err) {
+				showError(err && err.message ? err.message : String(err));
+			});
+		}
+	</script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+# Godot 4+ specific ignores
+.godot/
+/android/
+
+# Node / Cloudflare Wrangler build artifacts
+node_modules/
+.wrangler/
