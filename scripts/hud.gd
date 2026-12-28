@@ -34,7 +34,7 @@ var _is_multiplayer: bool = false
 var _is_mp_host: bool = false
 var _mp_unlocked: bool = false
 
-const GAME_VERSION: String = "v1.1"
+const GAME_VERSION: String = "v1.2"
 const MP_PASSWORD_SHA256: String = "806397523dcc6c0d891a57fa90329e3250e3af4d9c373ee6afe0a86cb9c56f0a"
 
 # Multiplayer Lobby UI
@@ -53,6 +53,7 @@ var server_select_opt: OptionButton
 var join_code_input: LineEdit
 var _web_input_target: LineEdit = null
 var _web_input_auto_submit_pw: bool = false
+var _web_input_last_open_ms: int = 0
 
 # Waiting room widgets
 var room_code_label: Label
@@ -116,12 +117,36 @@ func _process(delta: float) -> void:
 func _bind_web_native_input(field: LineEdit, title: String, placeholder: String, mode: String, max_len: int, auto_submit_pw: bool = false) -> void:
 	if not OS.has_feature("web"):
 		return
-	field.focus_entered.connect(func():
-		if _web_input_target != null:
+	# Prevent Godot's built-in Web IME / experimental virtual keyboard from stealing focus from our HTML modal
+	field.focus_mode = Control.FOCUS_NONE
+	field.virtual_keyboard_enabled = false
+	field.gui_input.connect(func(event: InputEvent):
+		var triggered := false
+		if event is InputEventMouseButton:
+			var mb := event as InputEventMouseButton
+			if mb.button_index == MOUSE_BUTTON_LEFT and not mb.pressed:
+				if Rect2(Vector2.ZERO, field.size).has_point(mb.position):
+					triggered = true
+		elif event is InputEventScreenTouch:
+			var st := event as InputEventScreenTouch
+			if not st.pressed:
+				if Rect2(Vector2.ZERO, field.size).has_point(st.position):
+					triggered = true
+		if not triggered:
 			return
+		var now_ms := Time.get_ticks_msec()
+		if now_ms - _web_input_last_open_ms < 250:
+			return
+		if _web_input_target != null:
+			var is_open: Variant = JavaScriptBridge.eval("window.nunuIsInputOpen ? window.nunuIsInputOpen() : false")
+			if bool(is_open):
+				return
+			_web_input_target = null
+			_web_input_auto_submit_pw = false
+		_web_input_last_open_ms = now_ms
 		_web_input_target = field
 		_web_input_auto_submit_pw = auto_submit_pw
-		field.release_focus()
+		field.accept_event()
 		var cur_val := "" if mode == "password" else field.text
 		var js := "window.nunuOpenInput && window.nunuOpenInput(%s, %s, %s, %s, %d)" % [
 			JSON.stringify(title),
@@ -599,6 +624,10 @@ func set_lobby_visible(vis: bool) -> void:
 		lobby_overlay.visible = vis
 	if vis:
 		refresh_lobby_view()
+	elif OS.has_feature("web"):
+		_web_input_target = null
+		_web_input_auto_submit_pw = false
+		JavaScriptBridge.eval("window.nunuCloseInput && window.nunuCloseInput()")
 
 
 func prefill_room_code(code: String) -> void:

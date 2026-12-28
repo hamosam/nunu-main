@@ -163,7 +163,7 @@
 			line-height: 1.45;
 			word-break: keep-all;
 		}
-		/* Native Tablet Korean / Numeric Input Overlay */
+		/* Native Tablet & PC Korean / Numeric Input Overlay */
 		#native-input-overlay {
 			display: none;
 			position: fixed;
@@ -175,6 +175,9 @@
 			padding-top: min(16vh, 96px);
 			backdrop-filter: blur(4px);
 			-webkit-backdrop-filter: blur(4px);
+			touch-action: auto;
+			-webkit-user-select: text;
+			user-select: text;
 		}
 		#native-input-overlay.open {
 			display: flex;
@@ -214,6 +217,9 @@
 			text-align: center;
 			-webkit-user-select: text;
 			user-select: text;
+			-webkit-appearance: none;
+			appearance: none;
+			touch-action: manipulation;
 		}
 		#ni-field:focus {
 			border-color: #9ce6ff;
@@ -244,7 +250,7 @@
 	<div id="loading-screen">
 		<canvas id="snow-canvas"></canvas>
 		<div class="card">
-			<div class="badge">빙판 위 데굴데굴 서바이벌 v1.1</div>
+			<div class="badge">빙판 위 데굴데굴 서바이벌 v1.2</div>
 			<div class="snowball-stage">
 				<div class="snowball-shadow"></div>
 				<svg class="snowball-svg" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
@@ -274,29 +280,50 @@
 	</div>
 
 	<div id="native-input-overlay">
-		<div class="ni-card">
+		<form id="ni-form" class="ni-card" autocomplete="off">
 			<div id="ni-title" class="ni-title">입력</div>
-			<input id="ni-field" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" />
+			<input id="ni-field" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" />
 			<div class="ni-btns">
 				<button id="ni-cancel" class="ni-btn ni-cancel" type="button">취소</button>
-				<button id="ni-ok" class="ni-btn ni-ok" type="button">확인</button>
+				<button id="ni-ok" class="ni-btn ni-ok" type="submit">확인</button>
 			</div>
-		</div>
+		</form>
 	</div>
 
 	<script src="$GODOT_URL"></script>
 	<script>
-		// Native tablet-friendly Korean & numeric input helper for Godot Web
+		// Native PC & tablet-friendly Korean & numeric input helper for Godot Web
 		(function () {
 			const overlay = document.getElementById('native-input-overlay');
+			const form = document.getElementById('ni-form');
 			const titleEl = document.getElementById('ni-title');
 			const field = document.getElementById('ni-field');
-			const okBtn = document.getElementById('ni-ok');
 			const cancelBtn = document.getElementById('ni-cancel');
 
 			window.__nunuInputResult = null;
+			let isOpen = false;
+			let openedAt = 0;
+
+			function focusField(selectAll) {
+				if (!isOpen) return;
+				try {
+					field.focus({ preventScroll: true });
+				} catch (_) {
+					try { field.focus(); } catch (__) {}
+				}
+				if (selectAll) {
+					try { field.select(); } catch (_) {}
+				} else {
+					try {
+						const len = field.value.length;
+						field.setSelectionRange(len, len);
+					} catch (_) {}
+				}
+			}
 
 			function closeModal(ok) {
+				if (!isOpen) return;
+				isOpen = false;
 				overlay.classList.remove('open');
 				field.blur();
 				window.__nunuInputResult = JSON.stringify({
@@ -304,15 +331,33 @@
 					ok: ok,
 					value: ok ? field.value : ''
 				});
+				setTimeout(function () {
+					if (!isOpen) {
+						const cv = document.getElementById('canvas');
+						if (cv) cv.focus();
+					}
+				}, 60);
 			}
 
-			okBtn.addEventListener('click', function () { closeModal(true); });
+			// Prevent any events inside the modal from leaking to Godot canvas
+			['mousedown', 'touchstart', 'keydown', 'keyup', 'keypress'].forEach(function (evName) {
+				overlay.addEventListener(evName, function (e) {
+					e.stopPropagation();
+				});
+			});
+
+			form.addEventListener('submit', function (e) {
+				e.preventDefault();
+				closeModal(true);
+			});
 			cancelBtn.addEventListener('click', function () { closeModal(false); });
 			overlay.addEventListener('click', function (e) {
+				// Ignore accidental ghost clicks right after opening from canvas tap
+				if (Date.now() - openedAt < 350) return;
 				if (e.target === overlay) closeModal(false);
 			});
 			field.addEventListener('keydown', function (e) {
-				if (e.key === 'Enter' && !e.isComposing) {
+				if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) {
 					e.preventDefault();
 					closeModal(true);
 				} else if (e.key === 'Escape') {
@@ -323,6 +368,8 @@
 
 			window.nunuOpenInput = function (title, currentValue, placeholder, mode, maxLen) {
 				window.__nunuInputResult = null;
+				isOpen = true;
+				openedAt = Date.now();
 				titleEl.textContent = title || '입력';
 				field.placeholder = placeholder || '';
 				field.maxLength = maxLen > 0 ? maxLen : 32;
@@ -338,12 +385,24 @@
 				}
 				field.value = currentValue || '';
 				overlay.classList.add('open');
+
+				const shouldSelect = mode !== 'password' && !('ontouchstart' in window);
+				// Synchronous focus inside user gesture for iOS Safari / tablet keyboard
+				focusField(shouldSelect);
+				// Fallback focus in case Godot flushed the input event asynchronously
 				setTimeout(function () {
-					field.focus();
-					if (mode !== 'password') {
-						try { field.select(); } catch (_) {}
+					if (isOpen && document.activeElement !== field) {
+						focusField(shouldSelect);
 					}
-				}, 30);
+				}, 60);
+			};
+
+			window.nunuIsInputOpen = function () {
+				return isOpen;
+			};
+
+			window.nunuCloseInput = function () {
+				if (isOpen) closeModal(false);
 			};
 
 			window.nunuPollInput = function () {
