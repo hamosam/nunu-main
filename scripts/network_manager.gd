@@ -792,9 +792,14 @@ func send_host_event(ev_dict: Dictionary) -> void:
 	if active_mode == "relay":
 		_send_relay_json(payload)
 	else:
-		if String(ev_dict.get("ev", "")) == "back_to_lobby":
+		var is_back := String(ev_dict.get("ev", "")) == "back_to_lobby"
+		if is_back:
 			_host_in_game = false
+			current_lobby = _build_host_lobby_payload()
 		_publish_to_all(payload)
+		if is_back:
+			_publish_to_all({"t": "lobby", "lobby": current_lobby})
+			lobby_updated.emit(current_lobby)
 
 
 func leave_room(emit_closed: bool = false) -> void:

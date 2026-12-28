@@ -33,6 +33,7 @@ var victory_title_btn: Button
 var _is_multiplayer: bool = false
 var _is_mp_host: bool = false
 var _mp_unlocked: bool = false
+var _showing_host_password: bool = false
 
 const GAME_VERSION: String = "v1.2"
 const MP_PASSWORD_SHA256: String = "806397523dcc6c0d891a57fa90329e3250e3af4d9c373ee6afe0a86cb9c56f0a"
@@ -68,6 +69,7 @@ var touch_move_dir: Vector2 = Vector2.ZERO
 var touch_roll_held: bool = false
 var touch_controls_root: Control
 var touch_toggle_btn: Button
+var host_lobby_btn: Button
 var joy_base: Control
 var joy_knob: Control
 var roll_btn_visual: PanelContainer
@@ -349,11 +351,12 @@ func _build_multiplayer_lobby() -> void:
 	status_pill.add_child(lobby_status_label)
 	root_vbox.add_child(status_pill)
 
-	# --- VIEW 0: FOLLOWER PASSWORD GATE ---
+	# --- VIEW 0: HOST-ONLY PASSWORD GATE (Shown only when clicking Create Room) ---
 	lobby_password_box = VBoxContainer.new()
 	lobby_password_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	lobby_password_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	lobby_password_box.add_theme_constant_override("separation", 16)
+	lobby_password_box.visible = false
 	root_vbox.add_child(lobby_password_box)
 
 	var pw_card := _make_pill(Color(0.08, 0.18, 0.30, 0.92))
@@ -366,11 +369,11 @@ func _build_multiplayer_lobby() -> void:
 	pw_vbox.add_theme_constant_override("separation", 14)
 	pw_card.add_child(pw_vbox)
 
-	var pw_title := _make_label("멀티플레이 입장", 24, Color(1.0, 0.92, 0.45))
+	var pw_title := _make_label("방 만들기 비밀번호", 24, Color(1.0, 0.92, 0.45))
 	pw_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	pw_vbox.add_child(pw_title)
 
-	var pw_sub := _make_label("비밀번호를 입력해 주세요.", 16, Color(0.86, 0.95, 1.0))
+	var pw_sub := _make_label("방장(선생님) 비밀번호를 입력해 주세요.", 16, Color(0.86, 0.95, 1.0))
 	pw_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	pw_vbox.add_child(pw_sub)
 
@@ -382,7 +385,7 @@ func _build_multiplayer_lobby() -> void:
 	lobby_pass_input.custom_minimum_size = Vector2(320, 50)
 	lobby_pass_input.add_theme_font_size_override("font_size", 22)
 	lobby_pass_input.text_submitted.connect(func(_t): _on_password_submit())
-	_bind_web_native_input(lobby_pass_input, "멀티플레이 비밀번호", "비밀번호 입력", "password", 24, true)
+	_bind_web_native_input(lobby_pass_input, "방 만들기 비밀번호", "비밀번호 입력", "password", 24, true)
 	pw_vbox.add_child(lobby_pass_input)
 
 	lobby_pass_error = _make_label("", 15, Color(1.0, 0.45, 0.45))
@@ -390,18 +393,37 @@ func _build_multiplayer_lobby() -> void:
 	lobby_pass_error.visible = false
 	pw_vbox.add_child(lobby_pass_error)
 
+	var pw_btn_row := HBoxContainer.new()
+	pw_btn_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	pw_btn_row.add_theme_constant_override("separation", 12)
+	pw_vbox.add_child(pw_btn_row)
+
+	var pw_back_btn := _make_styled_button(
+		"돌아가기",
+		Color(0.32, 0.36, 0.44, 0.92),
+		Color(0.42, 0.48, 0.58, 1.0),
+		Color(0.24, 0.28, 0.36, 1.0),
+		Color(0.76, 0.84, 0.94, 0.7),
+		18,
+		Vector2(130, 50)
+	)
+	pw_back_btn.pressed.connect(func():
+		_showing_host_password = false
+		refresh_lobby_view()
+	)
+	pw_btn_row.add_child(pw_back_btn)
+
 	var pw_btn := _make_styled_button(
-		"입장 확인",
+		"확인 및 방 만들기",
 		Color(0.10, 0.66, 0.52, 0.96),
 		Color(0.16, 0.76, 0.60, 1.0),
 		Color(0.07, 0.52, 0.40, 1.0),
 		Color(0.70, 1.0, 0.90, 0.9),
-		20,
-		Vector2(220, 50)
+		18,
+		Vector2(200, 50)
 	)
-	pw_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	pw_btn.pressed.connect(_on_password_submit)
-	pw_vbox.add_child(pw_btn)
+	pw_btn_row.add_child(pw_btn)
 
 	# --- VIEW 1: ENTRY (Create / Join) ---
 	lobby_entry_box = VBoxContainer.new()
@@ -620,6 +642,8 @@ func _build_multiplayer_lobby() -> void:
 
 
 func set_lobby_visible(vis: bool) -> void:
+	if not vis:
+		_showing_host_password = false
 	if lobby_overlay:
 		lobby_overlay.visible = vis
 	if vis:
@@ -638,7 +662,17 @@ func prefill_room_code(code: String) -> void:
 func refresh_lobby_view() -> void:
 	if lobby_entry_box == null or lobby_room_box == null:
 		return
-	if not _mp_unlocked:
+	var in_room := NetworkManager.is_in_room
+	if in_room:
+		_showing_host_password = false
+		if lobby_password_box:
+			lobby_password_box.visible = false
+		lobby_entry_box.visible = false
+		lobby_room_box.visible = true
+		_update_waiting_room_ui(NetworkManager.current_lobby)
+		return
+
+	if _showing_host_password and not _mp_unlocked:
 		if lobby_password_box:
 			lobby_password_box.visible = true
 		lobby_entry_box.visible = false
@@ -653,11 +687,8 @@ func refresh_lobby_view() -> void:
 
 	if lobby_password_box:
 		lobby_password_box.visible = false
-	var in_room := NetworkManager.is_in_room
-	lobby_entry_box.visible = not in_room
-	lobby_room_box.visible = in_room
-	if in_room:
-		_update_waiting_room_ui(NetworkManager.current_lobby)
+	lobby_entry_box.visible = true
+	lobby_room_box.visible = false
 
 
 func _on_password_submit() -> void:
@@ -666,9 +697,11 @@ func _on_password_submit() -> void:
 	var entered := lobby_pass_input.text.strip_edges()
 	if entered.sha256_text() == MP_PASSWORD_SHA256:
 		_mp_unlocked = true
+		_showing_host_password = false
 		if lobby_pass_error:
 			lobby_pass_error.visible = false
 		refresh_lobby_view()
+		_on_create_room_pressed()
 	else:
 		if lobby_pass_error:
 			lobby_pass_error.text = "비밀번호가 올바르지 않습니다. 다시 입력해 주세요."
@@ -679,6 +712,10 @@ func _on_password_submit() -> void:
 
 
 func _on_create_room_pressed() -> void:
+	if not _mp_unlocked:
+		_showing_host_password = true
+		refresh_lobby_view()
+		return
 	var max_p := max_players_opt.get_selected_id()
 	var srv_idx := server_select_opt.get_selected_id()
 	NetworkManager.create_room(
@@ -949,12 +986,14 @@ func _build_end_overlays() -> void:
 func set_multiplayer_context(is_mp: bool, is_host: bool) -> void:
 	_is_multiplayer = is_mp
 	_is_mp_host = is_host
+	if host_lobby_btn:
+		host_lobby_btn.visible = is_mp and is_host and (top_hud_margin != null and top_hud_margin.visible)
 	if end_restart_btn:
 		end_restart_btn.visible = (not is_mp) or is_host
-		end_restart_btn.text = "로비로 돌아가기" if is_mp else "다시 시작 (R)"
+		end_restart_btn.text = "전원 로비로 복귀" if is_mp else "다시 시작 (R)"
 	if victory_restart_btn:
 		victory_restart_btn.visible = (not is_mp) or is_host
-		victory_restart_btn.text = "로비로 돌아가기" if is_mp else "다시 시작 (R)"
+		victory_restart_btn.text = "전원 로비로 복귀" if is_mp else "다시 시작 (R)"
 	if end_title_btn:
 		end_title_btn.text = "방 나가기" if is_mp else "시작 화면"
 	if victory_title_btn:
@@ -969,13 +1008,31 @@ func _build_touch_controls() -> void:
 	toggle_margin.add_theme_constant_override("margin_top", 16)
 	add_child(toggle_margin)
 
+	var top_right_row := HBoxContainer.new()
+	top_right_row.add_theme_constant_override("separation", 10)
+	toggle_margin.add_child(top_right_row)
+
+	host_lobby_btn = _make_styled_button(
+		"로비로 복귀",
+		Color(0.84, 0.50, 0.12, 0.94),
+		Color(0.95, 0.60, 0.18, 1.0),
+		Color(0.68, 0.38, 0.08, 1.0),
+		Color(1.0, 0.88, 0.62, 0.9),
+		16,
+		Vector2(124, 40)
+	)
+	host_lobby_btn.focus_mode = Control.FOCUS_NONE
+	host_lobby_btn.visible = false
+	host_lobby_btn.pressed.connect(func(): restart_requested.emit())
+	top_right_row.add_child(host_lobby_btn)
+
 	touch_toggle_btn = Button.new()
 	touch_toggle_btn.text = "터치패드"
 	touch_toggle_btn.custom_minimum_size = Vector2(106, 40)
 	touch_toggle_btn.add_theme_font_size_override("font_size", 16)
 	touch_toggle_btn.focus_mode = Control.FOCUS_NONE
 	touch_toggle_btn.pressed.connect(_on_toggle_touch_ui)
-	toggle_margin.add_child(touch_toggle_btn)
+	top_right_row.add_child(touch_toggle_btn)
 
 	touch_controls_root = Control.new()
 	touch_controls_root.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -1149,6 +1206,8 @@ func set_title_mode(is_title: bool) -> void:
 		top_hud_margin.visible = not is_title
 	if touch_toggle_btn:
 		touch_toggle_btn.visible = not is_title
+	if host_lobby_btn:
+		host_lobby_btn.visible = (not is_title) and _is_multiplayer and _is_mp_host
 	if touch_controls_root:
 		touch_controls_root.visible = (not is_title) and _touch_ui_enabled
 	if hint_margin:
@@ -1233,13 +1292,14 @@ func show_end_screen(victory: bool, rank: int, total: int, kills: int, custom_ti
 	_reset_touch_input()
 	if touch_controls_root:
 		touch_controls_root.visible = false
+	var guest_wait_hint := "\n방장이 로비로 복귀하면 자동으로 대기실로 이동합니다." if (_is_multiplayer and not _is_mp_host) else ""
 	if victory:
 		if end_overlay:
 			end_overlay.visible = false
 		if victory_layer:
 			victory_layer.visible = true
 		if victory_stats:
-			victory_stats.text = "최종 순위: #%d / %d   |   풍덩 수: %d" % [rank, total, kills]
+			victory_stats.text = "최종 순위: #%d / %d   |   풍덩 수: %d%s" % [rank, total, kills, guest_wait_hint]
 	else:
 		if victory_layer:
 			victory_layer.visible = false
@@ -1249,4 +1309,4 @@ func show_end_screen(victory: bool, rank: int, total: int, kills: int, custom_ti
 			end_title.text = custom_title if not custom_title.is_empty() else "바다로 탈락!"
 			end_title.add_theme_color_override("font_color", Color(1.0, 0.9, 0.35) if not custom_title.is_empty() else Color(0.55, 0.85, 1.0))
 		if end_stats:
-			end_stats.text = "최종 순위: #%d / %d   |   풍덩 수: %d" % [rank, total, kills]
+			end_stats.text = "최종 순위: #%d / %d   |   풍덩 수: %d%s" % [rank, total, kills, guest_wait_hint]
